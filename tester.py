@@ -30,5 +30,11 @@ def test_load():
     assert bap.vessels[3].weight == 1
     
     print("load method is working fine")
+    
+    
+    # Calculate the cost of a given solution
+    sol = [(10, 0), (11, 2), (3, 4), (0, 0)]  # Example of a solution
+    
+    print("Solution cost:", bap.cost(sol))
 
 test_load()

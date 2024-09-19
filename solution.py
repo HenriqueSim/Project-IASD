@@ -65,8 +65,8 @@ class BAProblem:
         return 
 
     def cost(self, sol):
-        """Compute cost of solution sol."""
-    pass
+        """Computes the total cost (weighted flow time) of solution 'sol'."""
+        return calculate_cost(self.vessels, sol)
 
     def check(self, sol) :
         """ Check if solution sol satisfies problem constraints. """
@@ -95,3 +95,23 @@ def parseProblem(fh):
         vessels.append(vessel)
         
     return berth, vessels
+
+def calculate_cost(vessels, sol):
+    total_cost = 0
+
+    # For each vessel in the solution
+    for i, (starting_time, starting_berth) in enumerate(sol):
+        vessel = vessels[i]
+        vessel.setStartingTime = starting_time  # Set the starting time (ui)
+        vessel.setStartingBerth = starting_berth  # Set the starting berth section (vi)
+
+        # The departure time (ci) is the starting time + processing time (ui + pi)
+        vessel.setDepartureTime = vessel.startingTime + vessel.processing
+        
+        # The flow time (fi) is the departure time - arrival time (ci - ai)
+        vessel.setFlowTime = vessel.departureTime - vessel.arrival
+
+        # Add the weighted flow time (wi * fi) to the total cost
+        total_cost += vessel.weight * vessel.flowTime
+
+    return total_cost
