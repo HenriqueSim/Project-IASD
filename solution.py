@@ -70,6 +70,10 @@ class BAProblem:
 
     def check(self, sol) :
         """ Check if solution sol satisfies problem constraints. """
+        answer = verify_vessel_arrival(self.vessels)
+        answer = verify_vessel_processing(self.vessels)
+        return answer
+    
     pass
 
 def parseProblem(fh):
@@ -115,3 +119,34 @@ def calculate_cost(vessels, sol):
         total_cost += vessel.weight * vessel.flowTime
 
     return total_cost
+
+#Check if there are conflicts between the time the vessel arrives at the berth and the time it starts being processed
+#This is done first as way to quickly invalidate a solution (schedule) that would never be valid
+#Returns True if there are no conflicts (valid solution up until this point), False otherwise (invalid solution)
+def verify_vessel_arrival(vessels):
+    for vessel in vessels:
+        if vessel.startingTime < vessel.arrival:
+            answer = False
+            return answer
+        answer = True
+        return answer
+    
+
+#Check if schedule given has conflicts during vessel processing i.e. having vessels occupying the same space at the same time on the berth
+#This is done by comparing the starting and exit time of each vessel to all the remaining vessels to identify if their time intervals intersect (does not repeat vessel pairs)
+#If two vessels exist on the berth at the same time interval, check if the space they would occupy intersects
+#Return True if vessels don't intersect (valid solution up until this point), False if they do (invalid solution)  
+def verify_vessel_processing(vessels):
+    
+    for i in range(len(vessels)):
+        for j in range(i+1,len(vessels)):
+            #Time check
+            if (vessels[i].startingTime > vessels[j].departureTime) or (vessels[i].departureTime < vessels[j].startingTime):
+                answer = True
+            #Space check
+            elif ((vessels[i].startingBerth+vessels[i].size-1)<vessels[j].startingBerth) or (vessels[i].startingBerth > (vessels[j].startingBerth+vessels[j].size -1)): 
+                answer = True
+            else:
+                answer = False
+                return answer
+    return answer

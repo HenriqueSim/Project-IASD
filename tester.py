@@ -33,8 +33,11 @@ def test_load():
     
     
     # Calculate the cost of a given solution
-    sol = [(10, 0), (11, 2), (3, 4), (0, 0)]  # Example of a solution
-    
-    print("Solution cost:", bap.cost(sol))
+    sol_1 = [(10, 0), (11, 2), (3, 4), (0, 0)]  # Example of a Valid sol
+    sol_2 = [(10, 0), (10, 1), (3, 4), (0, 0)]  # Example of an Invalid sol 
+    print("Solution cost:", bap.cost(sol_1))
+    print(bap.check(sol_1))
+    print("Solution cost:", bap.cost(sol_2))
+    print(bap.check(sol_2))
 
 test_load()
