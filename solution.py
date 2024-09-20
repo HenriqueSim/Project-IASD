@@ -70,7 +70,9 @@ class BAProblem:
 
     def check(self, sol) :
         """ Check if solution sol satisfies problem constraints. """
-        answer = verify_vessel_arrival(self.vessels)
+        answer = verify_vessel_arrival(self.vessels, self.berth)
+        if answer is False:
+            return answer
         answer = verify_vessel_processing(self.vessels)
         return answer
     
@@ -123,13 +125,13 @@ def calculate_cost(vessels, sol):
 #Check if there are conflicts between the time the vessel arrives at the berth and the time it starts being processed
 #This is done first as way to quickly invalidate a solution (schedule) that would never be valid
 #Returns True if there are no conflicts (valid solution up until this point), False otherwise (invalid solution)
-def verify_vessel_arrival(vessels):
+def verify_vessel_arrival(vessels, berth):
     for vessel in vessels:
-        if vessel.startingTime < vessel.arrival:
+        if (vessel.startingTime < vessel.arrival) or verify_vessel_placement(vessel,berth):
             answer = False
             return answer
-        answer = True
-        return answer
+    answer = True
+    return answer
     
 
 #Check if schedule given has conflicts during vessel processing i.e. having vessels occupying the same space at the same time on the berth
@@ -141,7 +143,7 @@ def verify_vessel_processing(vessels):
     for i in range(len(vessels)):
         for j in range(i+1,len(vessels)):
             #Time check
-            if (vessels[i].startingTime > vessels[j].departureTime) or (vessels[i].departureTime < vessels[j].startingTime):
+            if (vessels[i].startingTime >= vessels[j].departureTime) or (vessels[i].departureTime <= vessels[j].startingTime):
                 answer = True
             #Space check
             elif ((vessels[i].startingBerth+vessels[i].size-1)<vessels[j].startingBerth) or (vessels[i].startingBerth > (vessels[j].startingBerth+vessels[j].size -1)): 
@@ -150,3 +152,7 @@ def verify_vessel_processing(vessels):
                 answer = False
                 return answer
     return answer
+
+def verify_vessel_placement(vessel, berth):
+    if vessel.startingBerth+vessel.size > berth.size:
+        return True
