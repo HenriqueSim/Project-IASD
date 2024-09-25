@@ -102,7 +102,18 @@ def parseProblem(fh):
         
     return berth, vessels
 
+
 def calculate_cost(vessels, sol):
+    """
+    Calculate the cost for a solution
+
+    Args:
+        vessels: List of vessels
+        sol: Given solution
+
+    Returns:
+        Returns the total cost of the solution
+    """
     total_cost = 0
 
     # For each vessel in the solution
@@ -122,24 +133,39 @@ def calculate_cost(vessels, sol):
 
     return total_cost
 
-#Check if there are conflicts between the time the vessel arrives at the berth and the time it starts being processed
-#This is done first as way to quickly invalidate a solution (schedule) that would never be valid
-#Returns True if there are no conflicts (valid solution up until this point), False otherwise (invalid solution)
+
 def verify_vessel_arrival(vessels, berth):
+    """
+    Check if there are conflicts between the time the vessel arrives at the berth and the time it starts being processed
+    This is done first as way to quickly invalidate a solution (schedule) that would never be valid
+
+    Args:
+        vessels: List of vessels
+        berth: Berth array
+
+    Returns:
+        Returns True if there are no conflicts (valid solution up until this point), False otherwise (invalid solution)
+    """
     for vessel in vessels:
         if (vessel.startingTime < vessel.arrival) or verify_vessel_placement(vessel,berth):
             answer = False
             return answer
     answer = True
     return answer
+ 
     
-
-#Check if schedule given has conflicts during vessel processing i.e. having vessels occupying the same space at the same time on the berth
-#This is done by comparing the starting and exit time of each vessel to all the remaining vessels to identify if their time intervals intersect (does not repeat vessel pairs)
-#If two vessels exist on the berth at the same time interval, check if the space they would occupy intersects
-#Return True if vessels don't intersect (valid solution up until this point), False if they do (invalid solution)  
 def verify_vessel_processing(vessels):
-    
+    """
+    Check if schedule given has conflicts during vessel processing i.e. having vessels occupying the same space at the same time on the berth
+    This is done by comparing the starting and exit time of each vessel to all the remaining vessels to identify if their time intervals intersect (does not repeat vessel pairs)
+    If two vessels exist on the berth at the same time interval, check if the space they would occupy intersects
+
+    Args:
+        vessels: List of vessels
+
+    Returns:
+        Return True if vessels don't intersect (valid solution up until this point), False if they do (invalid solution)
+    """
     for i in range(len(vessels)):
         for j in range(i+1,len(vessels)):
             #Time check
@@ -153,6 +179,19 @@ def verify_vessel_processing(vessels):
                 return answer
     return answer
 
+
 def verify_vessel_placement(vessel, berth):
+    """
+    Check if vessel fits on the berth
+
+    Args:
+        vessels: List of vessels
+        berth: Berth array
+
+    Returns:
+        Return True if vessels doesn't fit and False if it does
+    """
     if vessel.startingBerth+vessel.size > berth.size:
         return True
+    else:
+        return False
