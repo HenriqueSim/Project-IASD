@@ -147,12 +147,12 @@ def verify_vessel_arrival(vessels, berth):
         Returns True if there are no conflicts (valid solution up until this point), False otherwise (invalid solution)
     """
     for vessel in vessels:
-        if (vessel.startingTime < vessel.arrival) or verify_vessel_placement(vessel,berth):
+        if (vessel.startingTime < vessel.arrival) or verify_vessel_bad_placement(vessel,berth):
             answer = False
             return answer
     answer = True
     return answer
- 
+
     
 def verify_vessel_processing(vessels):
     """
@@ -180,7 +180,7 @@ def verify_vessel_processing(vessels):
     return answer
 
 
-def verify_vessel_placement(vessel, berth):
+def verify_vessel_bad_placement(vessel, berth):
     """
     Check if vessel fits on the berth
 
