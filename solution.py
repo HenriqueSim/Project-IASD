@@ -79,6 +79,16 @@ class BAProblem:
     pass
 
 def parseProblem(fh):
+    """
+    Parse the BA problem from the file object fh
+    
+    Args:
+        fh: File object
+    
+    Returns:
+        Returns a tuple with the berth and the list of vessels
+    """
+    
     # Read file line by line
     lines = fh.readlines()
 
