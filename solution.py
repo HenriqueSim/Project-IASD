@@ -1,4 +1,4 @@
-#import search
+from search import *
 
 class Berth:
     def __init__(self, size):
@@ -48,8 +48,40 @@ class Vessel:
     def setDepartureTime(self, time):
         self._departureTime = time
 
+
+class State: 
+    def __init_(self, current_time, tl_berth, waiting_list, total_fw):
+        self.current_time = current_time 
+        self.tl_berth = tl_berth #Assumed to be a tuple list with the following logic [(vessel index, remaining time),...]
+        self.waiting_list = waiting_list #Assumed to be a list of vessels
+        self.total_fw = total_fw
+
+    #ACTIONS
+    
+    def place_vessel(self, vessel_id):
+        #not sure if this works
+        self.tl_berth.append((self.waiting_list[vessel_id],self.waiting_list[vessel_id].processing))
+        return
+    
+    def remove_vessel(self, tl_id_vessel):
+        #remove from the tuple corresponding to the vessel we want to remove from tl_berth
+        self.tl_berth.pop(tl_id_vessel)
+        return
+    
+    def advance_time(self):
+        #Update state current time
+        self.current_time = self.current_time + 1 #assuming unit time step
+        
+        # Update the remaining time on each vessel in processing on the berth
+        for i in range(len(self.tl_berth)):
+            # Replace the tuple representing each vessel with a new one and update the "remaining time" value
+            self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] + 1)
+            if self.tl_berth[i] == 0:
+                remove_vessel(i)
+    
+
 # Original class declaration BAProblem(search.Problem)
-class BAProblem:
+class BAProblem(Problem):
     
     def __init__(self):
         """Method that instantiate your class. You can change the content of this.
@@ -57,6 +89,7 @@ class BAProblem:
         self.initial = None
         self.vessels = []
         self.berth = None
+        
         
     def load(self,fh):
         """Method that loads a BAP problem from the file object fh.
@@ -76,6 +109,36 @@ class BAProblem:
         answer = verify_vessel_processing(self.vessels)
         return answer
     
+    def actions(self, state):
+        """Return the actions that can be executed in the given
+        state. The result would typically be a list, but if there are
+        many actions, consider yielding them one at a time in an
+        iterator, rather than building them all at once."""
+
+
+    def result(self, state, action):
+        """Return the state that results from executing the given
+        action in the given state. The action must be one of
+        self.actions(state)."""
+
+    
+    def goal_test(self, state):
+        """Return True if the state is a goal. The default method compares the
+        state to self.goal or checks for state in self.goal if it is a
+        list, as specified in the constructor. Override this method if
+        checking against a single self.goal is not enough."""
+        if isinstance(self.goal, list):
+            return is_in(state, self.goal)
+        else:
+            return state == self.goal
+    
+    def path_cost(self, c, state1, action, state2):
+        """Return the cost of a solution path that arrives at state2 from
+        state1 via action, assuming cost c to get up to state1. If the problem
+        is such that the path doesn't matter, this function will only look at
+        state2. If the path does matter, it will consider c and maybe state1
+        and action. The default method costs 1 for every step in the path."""
+        return c + 1
     pass
 
 def parseProblem(fh):
