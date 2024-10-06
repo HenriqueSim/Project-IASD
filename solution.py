@@ -1,4 +1,5 @@
 from search import *
+import copy
 
 class Berth:
     def __init__(self, size):
@@ -6,7 +7,7 @@ class Berth:
         self.occupance = [0]*size
         
 class Vessel:
-    def __init__(self, arrival, processing, size, weight):
+    def __init__(self, arrival, processing, size, weight, vessel_id):
         self.arrival = arrival            # Ai
         self.processing = processing      # Pi
         self.size = size                  # Si
@@ -53,21 +54,24 @@ class State:
     def __init_(self, current_time, tl_berth, waiting_list, total_fw):
         self.current_time = current_time 
         self.tl_berth = tl_berth #Assumed to be a tuple list with the following logic [(vessel index, remaining time),...]
-        self.waiting_list = waiting_list #Assumed to be a list of vessels
+        self.waiting_list = waiting_list #Assumed to be int list with vessel id's
         self.total_fw = total_fw
 
-    #ACTIONS
-    
-    def place_vessel(self, vessel_id):
-        #not sure if this works
-        self.tl_berth.append((self.waiting_list[vessel_id],self.waiting_list[vessel_id].processing))
-        return
-    
+
     def remove_vessel(self, tl_id_vessel):
         #remove from the tuple corresponding to the vessel we want to remove from tl_berth
         self.tl_berth.pop(tl_id_vessel)
         return
     
+    #ACTIONS
+    #
+    
+    def place_vessel(self, vessel_id, vessel_list):
+        #not sure if this works
+        self.tl_berth.append((vessel_id,vessel_list[vessel_id].processing))
+        self.waiting_list.remove(vessel_id)
+        return
+        
     def advance_time(self):
         #Update state current time
         self.current_time = self.current_time + 1 #assuming unit time step
@@ -78,8 +82,7 @@ class State:
             self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] + 1)
             if self.tl_berth[i] == 0:
                 remove_vessel(i)
-    
-
+   
 # Original class declaration BAProblem(search.Problem)
 class BAProblem(Problem):
     
@@ -114,19 +117,33 @@ class BAProblem(Problem):
         state. The result would typically be a list, but if there are
         many actions, consider yielding them one at a time in an
         iterator, rather than building them all at once."""
+        
+        actions = []
+        #check if there are vessels in waiting list that can be placed
+        #advance time and remove finished vessels
 
 
     def result(self, state, action):
         """Return the state that results from executing the given
         action in the given state. The action must be one of
         self.actions(state)."""
-
+        new_state = copy.deepcopy(state)
+        
+        if action[0] == "place":
+            """call place_vessel method"""
+        elif action[0] == "advance":
+            """call advance_time method"""
+            
+        return new_state
     
     def goal_test(self, state):
         """Return True if the state is a goal. The default method compares the
         state to self.goal or checks for state in self.goal if it is a
         list, as specified in the constructor. Override this method if
         checking against a single self.goal is not enough."""
+        
+        # MAYBE REPLACE BY CUSTOM METHOD?
+        
         if isinstance(self.goal, list):
             return is_in(state, self.goal)
         else:
