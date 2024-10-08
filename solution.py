@@ -88,11 +88,12 @@ class BAProblem(Problem):
         self.initial = None
         self.vessels = []
         self.berth = None
+        self.last_arrival = 0
             
     def load(self,fh):
         """Method that loads a BAP problem from the file object fh.
         You may initialize self.initial here."""
-        self.berth , self.vessels = parseProblem(fh)
+        self.berth , self.vessels, self.last_arrival = parseProblem(fh)
         self.initial = State(0,[],[i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
         return 
 
@@ -122,7 +123,7 @@ class BAProblem(Problem):
                 for j in possible_s_berth:
                     #append all possible place actions
                     actions.append(("place",i,j))
-        if state.tl_berth != [] or (state.tl_berth == [] and actions != []):
+        if state.tl_berth != [] or (state.tl_berth == [] and actions != []) or (state.current_time <= self.last_arrival):
             #advancing time is always a valid action except when there are no vessels on berth and no vessels waiting
             actions.append(("advance",))
         
@@ -174,6 +175,9 @@ def calculate_action_cost(action, state, vessels):
     flowtime = ((state.current_time + vessels[vessel_id].processing) - vessels[vessel_id].arrival) * vessels[vessel_id].weight
     return flowtime                                      
 
+def calculate_current_time(state,vessel_list):
+    for 
+    
             
 def check_state_vessel_pos(berth,vessels,vessel_id,state):
     possible_s_berth = []
@@ -223,6 +227,9 @@ def parseProblem(fh):
     berth_size, num_vessels = map(int, lines[0].split())
     berth = Berth(berth_size)
     
+    #Time instant of last vessel arrival
+    last_arrival = 0
+    
     vessels = []
     # Vessels information
     for i in range(1, num_vessels + 1):
@@ -234,7 +241,10 @@ def parseProblem(fh):
             int(vessel_data[3]))    # Weight
         vessels.append(vessel)
         
-    return berth, vessels
+        if last_arrival < vessel.arrival:
+            last_arrival = vessel.arrival
+        
+    return berth, vessels, last_arrival
 
 
 def calculate_cost(vessels, sol):
