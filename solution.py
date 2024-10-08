@@ -76,9 +76,8 @@ class State:
         for i in range(len(self.tl_berth)):
             # Replace the tuple representing each vessel with a new one and update the "remaining time" value
             self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - 1, self.tl_berth[i][2])
-        for i in range(len(self.tl_berth)):    
-            if self.tl_berth[i][1] == 0:
-                self.remove_vessel(i)
+        
+        self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] != 0]
    
 # Original class declaration BAProblem(search.Problem)
 class BAProblem(Problem):
@@ -123,8 +122,8 @@ class BAProblem(Problem):
                 for j in possible_s_berth:
                     #append all possible place actions
                     actions.append(("place",i,j))
-        if state != self.initial and ( state.tl_berth != [] or (state.tl_berth == [] and state.waiting_list != []) ):
-            #advancing time is always a valid action except when there are no vessels berth
+        if (state.tl_berth != [] and state.waiting_list != []):
+            #advancing time is always a valid action except when there are no vessels on berth and no vessels waiting
             actions.append(("advance",))
         
         return actions
@@ -190,17 +189,17 @@ def check_state_vessel_pos(berth,vessels,vessel_id,state):
             possible_s_berth.append(k)
         return possible_s_berth
     
-    for j in range(len(state.tl_berth)):
-        for i in range(max_berth_pos+1):
-            if (((i + v_size - 1) < state.tl_berth[j][2]) or (i > (state.tl_berth[j][2] + vessels[j].size -1))):
-                #If we are here, vessel can be placed in starting berth i in relation to vessel j alreaddy in berth
-                if j == 0:
-                    #Append all valid values of i in relation to first vessel in berth
-                    possible_s_berth.append(i)
-                elif not (i in possible_s_berth):
-                    #Remove values of i that are not valid for every vessel
-                    possible_s_berth.remove(i)
+    #Fill every possible position at the start
+    possible_s_berth = list(range(max_berth_pos + 1))
     
+    for j in range(len(state.tl_berth)):
+        for i in possible_s_berth[:]:  # Iterate over a copy of possible_s_berth
+            # Check if starting position i is valid in relation to vessel j
+            if not (((i + v_size - 1) < state.tl_berth[j][2]) or (i > (state.tl_berth[j][2] + vessels[j].size - 1))):
+                # If position i is invalid for vessel j, remove it from possible_s_berth
+                # At the end, we should only have values valid for every vessel
+                possible_s_berth.remove(i)
+        
     return possible_s_berth                     
            
 
