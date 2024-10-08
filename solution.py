@@ -81,7 +81,7 @@ class State:
         # Update the remaining time on each vessel in processing on the berth
         for i in range(len(self.tl_berth)):
             # Replace the tuple representing each vessel with a new one and update the "remaining time" value
-            self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] + 1, self.tl_berth[i][2])
+            self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - 1, self.tl_berth[i][2])
             
             self.processing_fw = self.total_fw + self.processing_fw + (self.current_time - vessel_list[self.tl_berth[i][0]].arrival)*vessel_list[self.tl_berth[i][0]].weight
             if self.tl_berth[i][1] == 0:
@@ -172,13 +172,21 @@ class BAProblem(Problem):
         is such that the path doesn't matter, this function will only look at
         state2. If the path does matter, it will consider c and maybe state1
         and action. The default method costs 1 for every step in the path."""
-        return c + state2
+        if  action[0] == "advance":
+            return c
+        elif action[0] == "place":
+            return calculate_path_cost(c, action, state2)
     pass
 
 
 
                     
-                                                                 
+def calculate_path_cost(c, action, state):
+    # Find the vessel that was placed in the berth
+    vessel_id = action[1]
+    # Calculate the weighted flowtime of the vessel when he is placed in the berth
+    flowtime = (state.current_time - state.vessels[vessel_id].arrival) * state.vessels[vessel_id].weight
+    return c + flowtime                                                 
 
             
 def check_state_vessel_pos(berth,vessels,vessel_id,state):
