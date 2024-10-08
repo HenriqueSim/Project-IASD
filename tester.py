@@ -5,6 +5,7 @@ def test_load():
     bap = BAProblem()
     bap.load(open("ex100.dat"))
     solutionNode = breadth_first_tree_search(bap)
-    solutionNode.path if solutionNode else print("No solution found")
+    if solutionNode != Node:
+        print (solutionNode.path)
 
 test_load()

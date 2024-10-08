@@ -122,7 +122,7 @@ class BAProblem(Problem):
                 for j in possible_s_berth:
                     #append all possible place actions
                     actions.append(("place",i,j))
-        if (state.tl_berth != [] and state.waiting_list != []):
+        if state.tl_berth != [] or (state.tl_berth == [] and actions != []):
             #advancing time is always a valid action except when there are no vessels on berth and no vessels waiting
             actions.append(("advance",))
         
@@ -151,7 +151,6 @@ class BAProblem(Problem):
         checking against a single self.goal is not enough."""
         
         # MAYBE REPLACE BY CUSTOM METHOD?
-        
         if state.waiting_list == [] and state.tl_berth == []:
             return True
         else:
