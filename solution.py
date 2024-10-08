@@ -174,10 +174,10 @@ class BAProblem(Problem):
         if  action[0] == "advance":
             return c
         elif action[0] == "place":
-            return c + calculate_path_cost(action, state2, self.vessels)
+            return c + calculate_action_cost(action, state2, self.vessels)
     pass
             
-def calculate_path_cost(action, state, vessels):
+def calculate_action_cost(action, state, vessels):
     # Find the vessel that was placed in the berth
     vessel_id = action[1]
     # Calculate the weighted flowtime of the vessel when he is placed in the berth
