@@ -97,8 +97,7 @@ class BAProblem(Problem):
         self.initial = None
         self.vessels = []
         self.berth = None
-        
-        
+            
     def load(self,fh):
         """Method that loads a BAP problem from the file object fh.
         You may initialize self.initial here."""
@@ -175,18 +174,15 @@ class BAProblem(Problem):
         if  action[0] == "advance":
             return c
         elif action[0] == "place":
-            return calculate_path_cost(c, action, state2)
+            return c + calculate_path_cost(action, state2, self.vessels)
     pass
-
-
-
-                    
-def calculate_path_cost(c, action, state):
+            
+def calculate_path_cost(action, state, vessels):
     # Find the vessel that was placed in the berth
     vessel_id = action[1]
     # Calculate the weighted flowtime of the vessel when he is placed in the berth
-    flowtime = (state.current_time - state.vessels[vessel_id].arrival) * state.vessels[vessel_id].weight
-    return c + flowtime                                                 
+    flowtime = (state.current_time - vessels[vessel_id].arrival) * vessels[vessel_id].weight
+    return flowtime                                                 
 
             
 def check_state_vessel_pos(berth,vessels,vessel_id,state):
