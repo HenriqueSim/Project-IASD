@@ -189,6 +189,7 @@ def breadth_first_tree_search(problem):
     while frontier:
         node = frontier.popleft()
         if problem.goal_test(node.state):
+            print("has reached goal")
             return node
         frontier.extend(node.expand(problem))
     return None

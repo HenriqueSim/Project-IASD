@@ -5,6 +5,6 @@ def test_load():
     bap = BAProblem()
     bap.load(open("example_ez.dat"))
     bap.solve()
-    print(f"Cost: {bap.cost([(5,0),(4,0)])}")
+    print(f"Cost: {bap.cost([(6,0),(4,0)])}")
     
 test_load()

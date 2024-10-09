@@ -55,11 +55,6 @@ class State:
         self.current_time = current_time 
         self.tl_berth = tl_berth #Assumed to be a tuple list with the following logic [(vessel index, remaining time, initial berth),...]
         self.waiting_list = waiting_list #Assumed to be int list with vessel id's
-
-    def remove_vessel(self, tl_id_vessel):
-        #remove from the tuple corresponding to the vessel we want to remove from tl_berth
-        self.tl_berth.pop(tl_id_vessel)
-        return
     
     #ACTIONS#
     
@@ -67,7 +62,7 @@ class State:
         #not sure if this works
         self.tl_berth.append((vessel_id,vessel_list[vessel_id].processing, s_berth))
         self.waiting_list.remove(vessel_id)
-        
+
     def advance_time(self, vessel_list, possible_actions):
         #In case the tuple list is empty, we can jump to when a new vessel in the waiting list can be placed
         if (self.tl_berth == []):
@@ -143,9 +138,10 @@ class BAProblem(Problem):
         # Check if the vessel has a "place" action in the possible_actions list
         has_last_vessel_place_action = any(action[0] == "place" and action[1] == self.last_vessel_to_arrive for action in actions)
         #print(f"Current time:  {state.current_time}, actions: {actions}, has_last_vessel_place_action: {has_last_vessel_place_action}")
-        if  not has_last_vessel_place_action and state.tl_berth == []:
+        if  ((not has_last_vessel_place_action) and state.tl_berth == []) or (actions == [] and state.tl_berth != []):
             #advancing time is always a valid action except when we are at the last vessel
             actions.append(("advance",))
+            print(f"I will advance and have this Berth:{state.tl_berth} WL: {state.waiting_list}")
         
         return actions
 
@@ -158,7 +154,16 @@ class BAProblem(Problem):
         if action[0] == "place":
             """call place_vessel method"""
             _, vessel_id, s_berth = action
-            new_state.place_vessel(vessel_id,s_berth, self.vessels)  
+            new_state.place_vessel(vessel_id,s_berth, self.vessels)
+            last_arrival = 0
+            #Recalculate next last arrival after placing and removing a vessel from waiting list
+            for i in new_state.waiting_list:
+                if last_arrival < self.vessels[i].arrival:
+                    last_arrival = self.vessels[i].arrival
+                    self.last_vessel_to_arrive = i
+
+
+                
         elif action[0] == "advance":
             """call advance_time method"""
             new_state.advance_time(self.vessels, self.actions(state))
@@ -184,9 +189,13 @@ class BAProblem(Problem):
         state2. If the path does matter, it will consider c and maybe state1
         and action. The default method costs 1 for every step in the path."""
         if  action[0] == "advance":
+            print(c)
             return c
         elif action[0] == "place":
+            print(c + calculate_action_cost(action, state2, self.vessels))
             return c + calculate_action_cost(action, state2, self.vessels)
+        
+        
     
     def solve(self):
         solution_node = breadth_first_tree_search(self)
@@ -210,7 +219,7 @@ def calculate_action_cost(action, state, vessels):
     return flowtime
 
 def calculate_current_time(state, vessel_list, possible_actions):
-    next_arrival = 1000  # Arbitrary large value for initialization
+    next_arrival = 10000  # Arbitrary large value for initialization
     
     for i in state.waiting_list:
         # Check if the vessel has a "place" action in the possible_actions list
