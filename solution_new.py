@@ -69,11 +69,14 @@ class State:
         #Find the next time instant where a vessel will be processed or a vessel leaves the berth
         next_time = min([i[1] for i in self.tl_berth])
         self.current_time += next_time
-        #Update the remaining time of each vessel in the berth
-        for i in self.tl_berth[1]:
-            i -= next_time
-            if i == 0:   #If the vessel has finished processing, remove it from the berth
-                self.tl_berth.remove(i)
+        
+        for i in range(len(self.tl_berth)):
+            # Replace the tuple representing each vessel with a new one and update the "remaining time" value
+            self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - next_time, self.tl_berth[i][2])
+
+        self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] != 0]
+                
+                
    
 # Original class declaration BAProblem(search.Problem)
 class BAProblem(Problem):
@@ -122,7 +125,7 @@ class BAProblem(Problem):
             for j in possible_placements:
                 #append all possible place actions at the current time or future
                 if self.vessels[i].arrival <= state.current_time:
-                    actions.append(("place",i,j, self.current_time))
+                    actions.append(("place",i,j, state.current_time))
                 else:
                     actions.append(("place",i,j, self.vessels[i].arrival))
         return actions
@@ -218,7 +221,7 @@ def calculate_possible_placements(state, berth, vessels, i):
     newstate = copy.deepcopy(state)
     if possible_s_berth == []:  # If there are no possible positions for the vessel, advance time to a logical timestamp and try again
         newstate.advance_time()
-        return calculate_possible_placements(newstate, vessels)    # Recursive call to try again with the updated state (time advanced)
+        return calculate_possible_placements(newstate, berth, vessels, i)    # Recursive call to try again with the updated state (time advanced)
     else:
         #delete newstate to avoid memory leak
         del newstate
