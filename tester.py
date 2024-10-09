@@ -1,4 +1,4 @@
-from solution import * 
+from solution_new import * 
 
 def test_load():
     # Test the load method
