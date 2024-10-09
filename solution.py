@@ -80,9 +80,8 @@ class State:
                 print("--------------------")
             new_time = calculate_current_time(self,vessel_list, possible_actions)
             if (new_time >= self.current_time):
+                #print("Advancing time to ", new_time)
                 self.current_time = new_time
-            else:
-                self.current_time = self.current_time + 1
         else:
             #Update state current time
             self.current_time = self.current_time + 1 #assuming unit time step
@@ -102,15 +101,17 @@ class BAProblem(Problem):
         self.initial = None
         self.vessels = []
         self.berth = None
-        self.last_arrival = 0
+        self.last_vessel_to_arrive = None
         self.schedule = []
             
     def load(self,fh):
         """Method that loads a BAP problem from the file object fh.
         You may initialize self.initial here."""
-        self.berth , self.vessels, self.last_arrival = parseProblem(fh)
+        self.berth , self.vessels, self.last_vessel_to_arrive = parseProblem(fh)
+        print("Last vessel to arrive: ", self.last_vessel_to_arrive)
         self.initial = State(0,[],[i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
         self.schedule = [0]*len(self.vessels) 
+        
         return 
 
     def cost(self, sol):
@@ -139,8 +140,11 @@ class BAProblem(Problem):
                 for j in possible_s_berth:
                     #append all possible place actions
                     actions.append(("place",i,j))
-        if (state.tl_berth != [] or (state.tl_berth == [] and actions != [])) and (state.current_time < self.last_arrival) :
-            #advancing time is always a valid action except when we are at the last vessel 
+        # Check if the vessel has a "place" action in the possible_actions list
+        has_last_vessel_place_action = any(action[0] == "place" and action[1] == self.last_vessel_to_arrive for action in actions)
+        #print(f"Current time:  {state.current_time}, actions: {actions}, has_last_vessel_place_action: {has_last_vessel_place_action}")
+        if  not has_last_vessel_place_action and state.tl_berth == []:
+            #advancing time is always a valid action except when we are at the last vessel
             actions.append(("advance",))
         
         return actions
@@ -281,8 +285,9 @@ def parseProblem(fh):
         
         if last_arrival < vessel.arrival:
             last_arrival = vessel.arrival
+            last_vessel_to_arrive = i - 1
         
-    return berth, vessels, last_arrival
+    return berth, vessels, last_vessel_to_arrive
 
 def calculate_cost(vessels, sol):
     """
