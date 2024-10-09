@@ -58,25 +58,34 @@ class State:
     
     #ACTIONS#
     
-    def place_vessel(self, vessel_id, s_berth, vessel_list, current_time):
+    def place_vessel(self, vessel_id, s_berth, vessel_list):
         #not sure if this works
         self.tl_berth.append((vessel_id,vessel_list[vessel_id].processing, s_berth))
-        self.current_time = current_time
         self.waiting_list.remove(vessel_id)
-        
-    #Handle#
-    def advance_time(self):
-        #Find the next time instant where a vessel will be processed or a vessel leaves the berth
-        next_time = min([i[1] for i in self.tl_berth])
-        self.current_time += next_time
-        
-        for i in range(len(self.tl_berth)):
-            # Replace the tuple representing each vessel with a new one and update the "remaining time" value
-            self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - next_time, self.tl_berth[i][2])
 
-        self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] != 0]
-                
-                
+    def advance_time(self, vessel_list, possible_actions):
+        #In case the tuple list is empty, we can jump to when a new vessel in the waiting list can be placed
+        if (self.tl_berth == []):
+            if(self.current_time >= 0 and self.current_time <= 7):
+                print("--------------------")
+                print("No vessels on berth at time ", self.current_time)
+                print("Next vessel arrival at ", calculate_current_time(self,vessel_list, possible_actions))
+                print("Current waiting list: ", self.waiting_list)
+                print("Current possible actions: ", possible_actions)
+                print("--------------------")
+            new_time = calculate_current_time(self,vessel_list, possible_actions)
+            if (new_time >= self.current_time):
+                #print("Advancing time to ", new_time)
+                self.current_time = new_time
+        else:
+            #Update state current time
+            self.current_time = self.current_time + 1 #assuming unit time step
+            # Update the remaining time on each vessel in processing on the berth
+            for i in range(len(self.tl_berth)):
+                # Replace the tuple representing each vessel with a new one and update the "remaining time" value
+                self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - 1, self.tl_berth[i][2])
+            
+            self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] != 0]
    
 # Original class declaration BAProblem(search.Problem)
 class BAProblem(Problem):
@@ -121,13 +130,19 @@ class BAProblem(Problem):
         actions = []
         #check if there are vessels in waiting list that can be placed
         for i in state.waiting_list:
-            possible_placements = calculate_possible_placements(state, self.berth,self.vessels,i)
-            for j in possible_placements:
-                #append all possible place actions at the current time or future
-                if self.vessels[i].arrival <= state.current_time:
-                    actions.append(("place",i,j, state.current_time))
-                else:
-                    actions.append(("place",i,j, self.vessels[i].arrival))
+            if state.current_time >= self.vessels[i].arrival:
+                possible_s_berth = check_state_vessel_pos(self.berth,self.vessels,i,state)
+                for j in possible_s_berth:
+                    #append all possible place actions
+                    actions.append(("place",i,j))
+        # Check if the vessel has a "place" action in the possible_actions list
+        has_last_vessel_place_action = any(action[0] == "place" and action[1] == self.last_vessel_to_arrive for action in actions)
+        #print(f"Current time:  {state.current_time}, actions: {actions}, has_last_vessel_place_action: {has_last_vessel_place_action}")
+        if  ((not has_last_vessel_place_action) and state.tl_berth == []) or (actions == [] and state.tl_berth != []):
+            #advancing time is always a valid action except when we are at the last vessel
+            actions.append(("advance",))
+            print(f"I will advance and have this Berth:{state.tl_berth} WL: {state.waiting_list}")
+        
         return actions
 
     def result(self, state, action):
@@ -136,15 +151,22 @@ class BAProblem(Problem):
         self.actions(state)."""
         new_state = copy.deepcopy(state)
         
-        """call place_vessel method"""
-        _, vessel_id, s_berth,next_timestamp = action
-        new_state.place_vessel(vessel_id,s_berth, self.vessels, next_timestamp)
-        last_arrival = 0
-        #Recalculate next last arrival after placing and removing a vessel from waiting list
-        for i in new_state.waiting_list:
-            if last_arrival < self.vessels[i].arrival:
-                last_arrival = self.vessels[i].arrival
-                self.last_vessel_to_arrive = i
+        if action[0] == "place":
+            """call place_vessel method"""
+            _, vessel_id, s_berth = action
+            new_state.place_vessel(vessel_id,s_berth, self.vessels)
+            last_arrival = 0
+            #Recalculate next last arrival after placing and removing a vessel from waiting list
+            for i in new_state.waiting_list:
+                if last_arrival < self.vessels[i].arrival:
+                    last_arrival = self.vessels[i].arrival
+                    self.last_vessel_to_arrive = i
+
+
+                
+        elif action[0] == "advance":
+            """call advance_time method"""
+            new_state.advance_time(self.vessels, self.actions(state))
             
         return new_state
     
@@ -166,9 +188,15 @@ class BAProblem(Problem):
         is such that the path doesn't matter, this function will only look at
         state2. If the path does matter, it will consider c and maybe state1
         and action. The default method costs 1 for every step in the path."""
-        print(c + calculate_action_cost(action, state2, self.vessels))
-        return c + calculate_action_cost(action, state2, self.vessels)
+        if  action[0] == "advance":
+            print(c)
+            return c
+        elif action[0] == "place":
+            print(c + calculate_action_cost(action, state2, self.vessels))
+            return c + calculate_action_cost(action, state2, self.vessels)
         
+        
+    
     def solve(self):
         solution_node = breadth_first_tree_search(self)
         solution_path = solution_node.path()
@@ -190,42 +218,44 @@ def calculate_action_cost(action, state, vessels):
     flowtime = ((state.current_time + vessels[vessel_id].processing) - vessels[vessel_id].arrival) * vessels[vessel_id].weight
     return flowtime
 
-def calculate_possible_placements(state, berth, vessels, i):
-    def check_state_vessel_pos(berth,vessels,vessel_id,state):
-        possible_s_berth = []
-        v_size = vessels[vessel_id].size
-        max_berth_pos = berth.size - v_size #vessel can't be placed after this position
+def calculate_current_time(state, vessel_list, possible_actions):
+    next_arrival = 10000  # Arbitrary large value for initialization
+    
+    for i in state.waiting_list:
+        # Check if the vessel has a "place" action in the possible_actions list
+        has_place_action = any(action[0] == "place" and action[1] == i for action in possible_actions)
         
-        if state.tl_berth == []:
-            #If berth is empty we can put the vessel in any starting
-            #berth position that doesn't cause the vessel
-            #to exceed the limit
-            for k in range(max_berth_pos+1):
-                possible_s_berth.append(k)
-            return possible_s_berth
-        
-        #Fill every possible position at the start
-        possible_s_berth = list(range(max_berth_pos + 1))
-        
-        for j in range(len(state.tl_berth)):
-            for i in possible_s_berth[:]:  # Iterate over a copy of possible_s_berth
-                # Check if starting position i is valid in relation to vessel j
-                if not (((i + v_size - 1) < state.tl_berth[j][2]) or (i > (state.tl_berth[j][2] + vessels[j].size - 1))):
-                    # If position i is invalid for vessel j, remove it from possible_s_berth
-                    # At the end, we should only have values valid for every vessel
-                    possible_s_berth.remove(i)
-            
+        if not has_place_action:  # If the vessel has no "place" action, consider its arrival time
+            if vessel_list[i].arrival < next_arrival:
+                next_arrival = vessel_list[i].arrival
+                
+    return next_arrival
+                
+def check_state_vessel_pos(berth,vessels,vessel_id,state):
+    possible_s_berth = []
+    v_size = vessels[vessel_id].size
+    max_berth_pos = berth.size - v_size #vessel can't be placed after this position
+    
+    if state.tl_berth == []:
+        #If berth is empty we can put the vessel in any starting
+        #berth position that doesn't cause the vessel
+        #to exceed the limit
+        for k in range(max_berth_pos+1):
+            possible_s_berth.append(k)
         return possible_s_berth
     
-    possible_s_berth = check_state_vessel_pos(berth,vessels,i,state)
-    newstate = copy.deepcopy(state)
-    if possible_s_berth == []:  # If there are no possible positions for the vessel, advance time to a logical timestamp and try again
-        newstate.advance_time()
-        return calculate_possible_placements(newstate, berth, vessels, i)    # Recursive call to try again with the updated state (time advanced)
-    else:
-        #delete newstate to avoid memory leak
-        del newstate
-        return possible_s_berth
+    #Fill every possible position at the start
+    possible_s_berth = list(range(max_berth_pos + 1))
+    
+    for j in range(len(state.tl_berth)):
+        for i in possible_s_berth[:]:  # Iterate over a copy of possible_s_berth
+            # Check if starting position i is valid in relation to vessel j
+            if not (((i + v_size - 1) < state.tl_berth[j][2]) or (i > (state.tl_berth[j][2] + vessels[j].size - 1))):
+                # If position i is invalid for vessel j, remove it from possible_s_berth
+                # At the end, we should only have values valid for every vessel
+                possible_s_berth.remove(i)
+        
+    return possible_s_berth                     
            
 def parseProblem(fh):
     """

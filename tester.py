@@ -1,10 +1,11 @@
-from solution_new import * 
+from solution import * 
 
 def test_load():
-    # Test the load method
+    # Test the load method for various input files
     bap = BAProblem()
-    bap.load(open("example_ez.dat"))
+    bap.load(open("Public2/ey104.dat"))
+    print(f"Solving ey104.dat")
     bap.solve()
-    print(f"Cost: {bap.cost([(6,0),(4,0)])}")
+    #print(f"Cost: {bap.cost([(10,0),(11,2),(3,4),(0,0)])}")
     
 test_load()
