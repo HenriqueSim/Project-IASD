@@ -100,6 +100,7 @@ class Node:
         """[Figure 3.10]"""
         next_state = problem.result(self.state, action)
         next_node = Node(next_state, self, action, problem.path_cost(self.path_cost, self.state, action, next_state))
+        print(f" t= {self.state.current_time} State:  {self.state.tl_berth} Child: {next_node.state.tl_berth}")
         return next_node
 
     def solution(self):

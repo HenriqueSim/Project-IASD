@@ -63,8 +63,9 @@ class State:
         # Remove outdated vessels from the list
         self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] > new_time - self.current_time]
         # update the times of the vessels that are still in the list
-        for i in range(len(self.tl_berth)):
-            self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - new_time, self.tl_berth[i][2])
+        if self.current_time != new_time:
+            for i in range(len(self.tl_berth)):
+                self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - new_time, self.tl_berth[i][2])
         # Remove vessels that have finished processing
         self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] > 0]
         # Add the new vessel to the list
@@ -135,8 +136,6 @@ class BAProblem(Problem):
         actions = []
         #check if there are vessels in waiting list that can be placed
         for i in state.waiting_list:
-            if i == 1:
-                print("Vessel 1")
             possible_placements,newtime = calculate_possible_placements(state, self.berth,self.vessels,i)
             for j in possible_placements:
                 #append all possible place actions at the current time or future
