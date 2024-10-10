@@ -114,7 +114,6 @@ class BAProblem(Problem):
         self.initial = State(0,[],[i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
         self.schedule = [0]*len(self.vessels) 
         self.costbound = calculate_greedy_overlap_bound(self.vessels, self.berth.size)
-        print("Costbound: ", self.costbound)
         return 
 
     def cost(self, sol):
@@ -196,12 +195,6 @@ class BAProblem(Problem):
                 if node.action[0] == "place":
                     # Save the starting time and berth section of each vessel in the schedule position corresponding to the vessel index
                     self.schedule[node.action[1]] = ((node.state.current_time, node.action[2]))
-                    print(f"Action: {node.action}")
-                    print(f"Resulting State: {node.state.tl_berth, node.state.waiting_list} , Time: {node.state.current_time}")
-
-        print("Solution: ", self.schedule)
-        print("Cost: ", self.cost(self.schedule))
-        print("Valid: ", self.check(self.schedule))        
         
         return self.schedule
 
@@ -392,6 +385,7 @@ def parseProblem(fh):
     
     #Time instant of last vessel arrival
     last_arrival = 0
+    last_vessel_to_arrive = 0
     
     vessels = []
     # Vessels information
