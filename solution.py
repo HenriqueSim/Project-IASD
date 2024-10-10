@@ -65,7 +65,7 @@ class State:
         # update the times of the vessels that are still in the list
         if self.current_time != new_time:
             for i in range(len(self.tl_berth)):
-                self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - new_time, self.tl_berth[i][2])
+                self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - (new_time - self.current_time), self.tl_berth[i][2])
         # Remove vessels that have finished processing
         self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] > 0]
         # Add the new vessel to the list
@@ -105,6 +105,7 @@ class BAProblem(Problem):
         self.berth = None
         self.last_vessel_to_arrive = None
         self.schedule = []
+        self.costbound = None
             
     def load(self,fh):
         """Method that loads a BAP problem from the file object fh.
@@ -112,7 +113,8 @@ class BAProblem(Problem):
         self.berth , self.vessels, self.last_vessel_to_arrive = parseProblem(fh)
         self.initial = State(0,[],[i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
         self.schedule = [0]*len(self.vessels) 
-        
+        self.costbound = calculate_greedy_overlap_bound(self.vessels, self.berth.size)
+        print("Costbound: ", self.costbound)
         return 
 
     def cost(self, sol):
@@ -137,8 +139,9 @@ class BAProblem(Problem):
         #check if there are vessels in waiting list that can be placed
         for i in state.waiting_list:
             possible_placements,newtime = calculate_possible_placements(state, self.berth,self.vessels,i)
-            for j in possible_placements:
-                #append all possible place actions at the current time or future
+            j = possible_placements[0]
+            #append all possible place actions at the current time or future
+            if is_flow_time_short_enough(self.vessels[i], state, newtime, self.costbound):
                 if self.vessels[i].arrival <= newtime:
                     actions.append(("place",i,j, newtime))
                 else:
@@ -195,12 +198,132 @@ class BAProblem(Problem):
                     self.schedule[node.action[1]] = ((node.state.current_time, node.action[2]))
                     print(f"Action: {node.action}")
                     print(f"Resulting State: {node.state.tl_berth, node.state.waiting_list} , Time: {node.state.current_time}")
-                    
+
         print("Solution: ", self.schedule)
         print("Cost: ", self.cost(self.schedule))
         print("Valid: ", self.check(self.schedule))        
+        
         return self.schedule
-                         
+
+def calculate_fifo_bound(vessels):
+    """
+    Calculate the total weighted flow time for a FIFO sequence where vessels are processed 
+    one after the other starting at berth position 0.
+
+    Args:
+        vessels: List of Vessel objects.
+
+    Returns:
+        Total weighted flow time (FIFO bound).
+    """
+    current_time = 0  # Start at time 0
+    total_flow_time = 0  # Initialize total flow time
+    
+    # Sort vessels by arrival time (FIFO order)
+    vessels_sorted = sorted(vessels, key=lambda vessel: vessel.arrival)
+    
+    for vessel in vessels_sorted:
+        # The vessel must wait until it arrives, so update the current time if needed
+        if current_time < vessel.arrival:
+            current_time = vessel.arrival
+
+        # Calculate when the vessel departs (ci = ui + pi)
+        vessel_departure_time = current_time + vessel.processing
+
+        # Flow time fi = departure time - arrival time
+        flow_time = vessel_departure_time - vessel.arrival
+
+        # Add the weighted flow time to the total cost
+        total_flow_time += vessel.weight * flow_time
+
+        # Update the current time to the vessel's departure time
+        current_time = vessel_departure_time
+
+    return total_flow_time
+
+def calculate_greedy_overlap_bound(vessels, berth_size):
+    """
+    Calculate the total weighted flow time for a greedy overlapping approach where vessels 
+    are processed one after the other, trying to overlap as much as possible while ensuring
+    that no vessels overlap in berth position and time.
+
+    Args:
+        vessels: List of Vessel objects.
+        berth_size: Total number of berth sections available.
+
+    Returns:
+        Total weighted flow time (greedy overlap bound).
+    """
+    current_time = 0  # Start at time 0
+    total_flow_time = 0  # Initialize total flow time
+    berth_occupancy = [0] * berth_size  # Track berth occupancy by section (end time for each section)
+
+    # Sort vessels by arrival time (FIFO order)
+    vessels_sorted = sorted(vessels, key=lambda vessel: vessel.arrival)
+    
+    for vessel in vessels_sorted:
+        # Find the first time when enough contiguous berth sections are available
+        earliest_start_time = max(vessel.arrival, current_time)
+        berth_start = None
+        
+        while berth_start is None:
+            for start_section in range(berth_size - vessel.size + 1):
+                # Check if all sections are available at the earliest start time
+                if all(berth_occupancy[s] <= earliest_start_time for s in range(start_section, start_section + vessel.size)):
+                    berth_start = start_section
+                    break
+            if berth_start is None:
+                # No berth available at current time, advance the time to the next free berth section
+                earliest_start_time += 1
+
+        # Calculate vessel departure time and update berth occupancy
+        vessel_departure_time = earliest_start_time + vessel.processing
+        for s in range(berth_start, berth_start + vessel.size):
+            berth_occupancy[s] = vessel_departure_time
+        
+        # Calculate flow time and weighted flow time
+        flow_time = vessel_departure_time - vessel.arrival
+        total_flow_time += vessel.weight * flow_time
+        
+        # Update current time to ensure FIFO ordering
+        current_time = earliest_start_time
+
+    return total_flow_time
+
+def is_flow_time_short_enough(vessel, state, newtime, costbound):
+    """
+    Calculate the flow time for placing a certain vessel.
+    
+    Args:
+        vessel: The Vessel object to be placed.
+        state: The current state of the problem.
+        newtime: The current time or the time at which the vessel could be placed.
+        costbound: The upper bound on the allowed cost.
+    
+    Returns:
+        valid: Boolean indicating whether placing the vessel is within the costbound.
+    """
+    processing_time = vessel.processing
+    
+    # Calculate the earliest time the vessel can start processing
+    start_time = max(newtime, vessel.arrival)
+    
+    # Calculate the departure time
+    departure_time = start_time + processing_time
+    
+    # Calculate the flow time and weighted flow time
+    flow_time = departure_time - vessel.arrival
+    weighted_flow_time = flow_time * vessel.weight
+    
+    # Tentative total flow time for this action
+    tentative_flow_time = state.flow_time + weighted_flow_time
+    
+    # Check if the tentative flow time exceeds the costbound
+    if tentative_flow_time > costbound:
+        return False  # Invalid action
+    else:
+        return True   # Valid action
+      
 def calculate_action_cost(action, state, vessels):
     # Find the vessel that was placed in the berth
     vessel_id = action[1]

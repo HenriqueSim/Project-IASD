@@ -100,7 +100,6 @@ class Node:
         """[Figure 3.10]"""
         next_state = problem.result(self.state, action)
         next_node = Node(next_state, self, action, problem.path_cost(self.path_cost, self.state, action, next_state))
-        print(f" t= {self.state.current_time} State:  {self.state.tl_berth} Child: {next_node.state.tl_berth}")
         return next_node
 
     def solution(self):
@@ -190,7 +189,6 @@ def breadth_first_tree_search(problem):
     while frontier:
         node = frontier.popleft()
         if problem.goal_test(node.state):
-            print("has reached goal")
             return node
         frontier.extend(node.expand(problem))
     return None
@@ -275,8 +273,6 @@ def best_first_graph_search(problem, f, display=False):
     while frontier:
         node = frontier.pop()
         if problem.goal_test(node.state):
-            if display:
-                print(len(explored), "paths have been expanded and", len(frontier), "paths remain in the frontier")
             return node
         explored.add(node.state)
         for child in node.expand(problem):
@@ -894,7 +890,6 @@ class LRTAStarAgent:
     def LRTA_cost(self, s, a, s1, H):
         """Returns cost to move from state 's' to state 's1' plus
         estimated cost to get to goal from s1."""
-        print(s, a, s1)
         if s1 is None:
             return self.problem.h(s)
         else:
@@ -1566,7 +1561,6 @@ def compare_searchers(problems, header,
         return p
 
     table = [[name(s)] + [do(s, p) for p in problems] for s in searchers]
-    print_table(table, header)
 
 
 def compare_graph_searchers():
