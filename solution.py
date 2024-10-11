@@ -74,10 +74,13 @@ class State:
         self.waiting_list.remove(vessel_id)
         
     #Handle#
-    def advance_time(self):
+    def advance_time(self, next_arrival):
         #Find the next time instant where a vessel will be processed or a vessel leaves the berth
-        next_time = min([i[1] for i in self.tl_berth])
-        self.current_time += next_time
+        if next_arrival > self.current_time:
+            next_time = min(min([i[1] for i in self.tl_berth]), next_arrival - self.current_time)
+        else:
+            next_time = min([i[1] for i in self.tl_berth])
+        self.current_time += next_time 
         
         for i in range(len(self.tl_berth)):
             # Replace the tuple representing each vessel with a new one and update the "remaining time" value
@@ -234,7 +237,7 @@ def calculate_possible_placements(state, berth, vessels, i):
     newstate = copy.deepcopy(state)
     newtime = newstate.current_time
     if possible_s_berth == []:  # If there are no possible positions for the vessel, advance time to a logical timestamp and try again
-        newstate.advance_time()
+        newstate.advance_time(vessels[i].arrival)
         return calculate_possible_placements(newstate, berth, vessels, i)    # Recursive call to try again with the updated state (time advanced)
     else:
         #delete newstate to avoid memory leak
