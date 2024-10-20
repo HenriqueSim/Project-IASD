@@ -1,7 +1,7 @@
 from search import *
 import copy
 
-
+DEBUG_PRINT = False
 class Berth:
     def __init__(self, size):
         self.size = size
@@ -53,75 +53,44 @@ class Vessel:
 
 
 class State: 
-    def __init__(self, current_time, tl_berth, waiting_list):
-        self.current_time = current_time 
-        self.tl_berth = tl_berth # Assumed to be a tuple list with the following logic [(vessel index, remaining time, initial berth),...]
-        self.waiting_list = waiting_list # Assumed to be int list with vessel id's
+    def __init__(self, waiting_list):
+        self.waiting_list = waiting_list# List of vessels that have not been placed on the berth (for easier adaptation of the previous state representation)
+        self.solution =  [(-1,-1)] * len(waiting_list) # Assumed to be a solution in the format of schedule [(entering time, initial berth),...]
         self.flow_time = 0 # Current weighted flow time at the current state
     
-    def place_vessel(self, vessel_id, start_berth, vessel_list, new_time):
+    def place_vessel(self, vessel_id, starting_time, starting_berth):
         """
         Action of placing a vessel on the berth
         
         Args:
             vessel_id: id of the vessel on the vessel_list 
-            start_berth: starting berth position of the vessel
-            vessel_list: list of vessels
-            new_time: time instant of vessel placement 
+            starting_time: time instant of vessel placement
+            starting_berth: starting berth position of the vessel 
         
         Effect:
-            Changes the state
+            Changes the state's solution
         """
-        # Remove outdated vessels from the list
-        self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] > new_time - self.current_time]
+        self.solution[vessel_id] = (starting_time, starting_berth)
         
-        # Update the times of the vessels that are still on the berth
-        if self.current_time != new_time:
-            for i in range(len(self.tl_berth)):
-                self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - (new_time - self.current_time), self.tl_berth[i][2])
-        
-        # Remove vessels that have finished processing
-        self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] > 0]
-        
-        # Add the new vessel to the berth
-        self.tl_berth.append((vessel_id,vessel_list[vessel_id].processing, start_berth))
-        
-        # Update current time and remove the vessel from the waiting_list
-        self.current_time = new_time
-        self.waiting_list.remove(vessel_id)
-        
-    # Auxiliary handle
-    def advance_time(self, next_arrival):
+    #Handler
+    def remove_from_waiting_list(self, vessel_id):
         """
-        Advances time to either next vessel arrival or time of departure of the currently in processing vessel 
+        Remove vessel from waiting list
         
         Args:
-            next_arrival: arrival time of vessel
-        
-        Effect:
-            Changes the state
-        """
-        # Find the next time instant where a vessel will be processed or a vessel leaves the berth
-        # vessel_info[1] represents the remaining processing time of a vessel
-        if next_arrival > self.current_time:
-            time_step = min(min([vessel_info[1] for vessel_info in self.tl_berth]), next_arrival - self.current_time)
-        else:
-            time_step = min([vessel_info[1] for vessel_info in self.tl_berth])
+            vessel_id: id of the vessel to be removed
             
-        self.current_time += time_step 
-        
-        # Update the "remaining time" value of all vessels
-        for i in range(len(self.tl_berth)):
-            self.tl_berth[i] = (self.tl_berth[i][0], self.tl_berth[i][1] - time_step, self.tl_berth[i][2])
-
-        self.tl_berth = [vessel_info for vessel_info in self.tl_berth if vessel_info[1] != 0]
+        Effect:
+            Changes the state's waiting list
+        """
+        self.waiting_list.remove(vessel_id)
         
     def __lt__(self, other):
         """
         States are compared based on flow time
         """
         return self.flow_time < other.flow_time
-                
+    
                  
 # Original class declaration BAProblem(search.Problem)
 class BAProblem(Problem):
@@ -135,7 +104,7 @@ class BAProblem(Problem):
             
     def load(self,fh):
         self.berth , self.vessels, self.last_vessel_to_arrive = parseProblem(fh)
-        self.initial = State(0,[],[i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
+        self.initial = State([i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
         self.schedule = [0]*len(self.vessels) 
         return
 
@@ -145,10 +114,10 @@ class BAProblem(Problem):
 
     def check(self, sol) :
         """ Check if solution sol satisfies problem constraints. """
-        answer = verify_vessel_arrival(self.vessels, self.berth)
+        answer = verify_vessel_arrival(self.vessels, self.berth, sol)
         if answer is False:
             return answer
-        answer = verify_vessel_processing(self.vessels)
+        answer = verify_vessel_processing(self.vessels, sol)
         return answer
     
     def actions(self, state):
@@ -158,16 +127,25 @@ class BAProblem(Problem):
         
         # Check if there are vessels in waiting list that can be placed
         for i in state.waiting_list:
-            possible_placements,new_time = calculate_possible_placements(state, self.berth,self.vessels,i)
-            
-            # Select the first possible action in order to have only one place action per vesssel that can be placed
-            j = possible_placements[0]
-            
-            if self.vessels[i].arrival <= new_time:
-                actions.append(("place",i,j, new_time))
-            else:
-                actions.append(("place",i,j, self.vessels[i].arrival))
-                
+            starting_time,starting_berth = calculate_possible_placements(state, self.berth, self.vessels,i, self)           
+            actions.append(("place",i,starting_time,starting_berth))
+        
+        if DEBUG_PRINT == True:
+            #berth_array=["*"]*self.berth.size
+            # for i in range(len(state.solution)):
+            #         sb = state.solution[i][2]
+            #         vi = state.solution[i][0]
+            #         vs = self.vessels[state.solution[i][0]].size
+            #         for j in range(sb,sb+vs):
+            #             berth_array[j]=vi
+            print("State----------------------------")
+            print(f"Solution: {state.solution}")
+            print(f"Fw:    {state.flow_time}")
+            #print(f"Berth: {berth_array}")
+            print(f"WL:    {state.waiting_list}")
+            print(f"Actions: {actions}")
+            print("")
+
         return actions
 
     def result(self, state, action):
@@ -178,16 +156,9 @@ class BAProblem(Problem):
         new_state = copy.deepcopy(state)
         
         # Call place_vessel method
-        _, vessel_id, s_berth,next_timestamp = action
-        new_state.place_vessel(vessel_id,s_berth, self.vessels, next_timestamp)
-        
-        last_arrival = 0
-        
-        # Recalculate next last vessel to arrive after placing and removing a vessel from waiting list
-        for i in new_state.waiting_list:
-            if last_arrival < self.vessels[i].arrival:
-                last_arrival = self.vessels[i].arrival
-                self.last_vessel_to_arrive = i
+        _, vessel_id, starting_time, starting_berth = action
+        new_state.place_vessel(vessel_id,starting_time, starting_berth)
+        new_state.remove_from_waiting_list(vessel_id)
             
         return new_state
     
@@ -203,10 +174,9 @@ class BAProblem(Problem):
     
     def path_cost(self, c, state1, action, state2):
         """Return the cost of a solution path that arrives at state2 with current path cost c."""
-        
+
         # Update flow time of state
-        state2.flow_time = c + calculate_action_cost(action, state2, self.vessels)
-        
+        state2.flow_time = self.cost(state2.solution)
         return state2.flow_time
         
     def solve(self):
@@ -219,74 +189,41 @@ class BAProblem(Problem):
         # Represent solution in schedule form
         for node in solution_path:
             if node.action:
-                if node.action[0] == "place":
-                    # Save the mooring time and berth section of each vessel in the schedule position corresponding to the vessel index
-                    self.schedule[node.action[1]] = ((node.state.current_time, node.action[2]))
-        
+                # Save the starting time and berth section of each vessel in the schedule position corresponding to the vessel index
+                self.schedule[node.action[1]] = ((node.action[2], node.action[3]))
+                print(f"Action: {node.action}")
+                print(f"Resulting State: {node.state.solution, node.state.waiting_list}")
+                print(f"Solution found with a path cost of {solution_node.path_cost}")
+        print("Solution = ", self.schedule)
+        if self.check(self.schedule):
+            print("The solution valid")
         return self.schedule
       
+def calculate_possible_placements(state, berth, vessels, i, baproblem):
+    """
+    Calculate the possible placements of a vessel on the berth
+    
+    Args:
+        state: Current state
+        berth: Berth information
+        vessels: List of vessels
+        i: Vessel id
+        baproblem: Problem instance
         
-def calculate_action_cost(action, state, vessels):
-    """ Calculate weighted flow time."""
-    
-    # Find the vessel that was placed in the berth
-    vessel_id = action[1]
-    
-    # Calculate the weighted flowtime of the vessel when it is placed on the berth
-    flowtime = ((state.current_time + vessels[vessel_id].processing) - vessels[vessel_id].arrival) * vessels[vessel_id].weight
-    
-    return flowtime
+    Returns:
+        Returns the solution of the best possible placement of the vessel
+        """
+        
+    test_state = copy.deepcopy(state)
+    starting_time = vessels[i].arrival
+    while (True):
+        for j in range(berth.size - vessels[i].size + 1):
+            test_state.place_vessel(i, starting_time, j)
+            if baproblem.check(test_state.solution):    # Check if the placement is valid
+                best_placement = test_state.solution[i]
+                return best_placement
+        starting_time += 1
 
-
-def calculate_possible_placements(state, berth, vessels, i):
-    """ Returns possible positions of vessel placements and the time ."""
-    def check_state_vessel_pos(berth,vessels,vessel_id,state):
-        """ Returns possible positions of vessel placements in relation to the current berth."""
-        
-        possible_s_berth = []
-        v_size = vessels[vessel_id].size
-        max_berth_pos = berth.size - v_size #  Vessel can't be placed after this position
-        
-        if state.tl_berth == []:
-            # If berth is empty we can put the vessel in any starting
-            # berth position that doesn't cause the vessel to exceed the limit
-            for k in range(max_berth_pos+1):
-                possible_s_berth.append(k)
-            return possible_s_berth
-        
-        # Fill every possible position at the start
-        possible_s_berth = list(range(max_berth_pos + 1))
-        
-        for j in range(len(state.tl_berth)):
-            for i in possible_s_berth[:]:  # Iterate over a copy of possible_s_berth
-                # Check if starting position i is valid in relation to vessel j
-                if not (((i + v_size - 1) < state.tl_berth[j][2]) or (i > (state.tl_berth[j][2] + vessels[state.tl_berth[j][0]].size - 1))):
-                    # If position i is invalid for vessel j, remove it from possible_s_berth
-                    # At the end, we should only have values valid for every vessel
-                    possible_s_berth.remove(i)
-            
-        return possible_s_berth
-    
-    possible_s_berth = []
-    
-    if vessels[i].arrival <= state.current_time or state.tl_berth == []:
-        possible_s_berth = check_state_vessel_pos(berth,vessels,i,state)
-        
-    newstate = copy.deepcopy(state)
-    newtime = newstate.current_time
-    
-    # If there are no possible positions for the vessel, advance time to a logical timestamp and try again
-    if possible_s_berth == []:  
-        newstate.advance_time(vessels[i].arrival)
-        
-        # Recursive call to try again with the updated state (time advanced)
-        return calculate_possible_placements(newstate, berth, vessels, i)    
-    else:
-        #delete newstate to avoid memory leak
-        del newstate
-        return possible_s_berth, newtime
-      
-     
 def parseProblem(fh):
     """
     Parse the BA problem from the file object fh
@@ -345,23 +282,22 @@ def calculate_cost(vessels, sol):
 
     # For each vessel in the solution
     for i, (starting_time, starting_berth) in enumerate(sol):
-        vessel = vessels[i]
-        vessel.setStartingTime = starting_time  # Set the starting time (ui)
-        vessel.setStartingBerth = starting_berth  # Set the starting berth section (vi)
+        if ((starting_time,starting_berth) != (-1,-1)):
+            vessel = vessels[i]
 
-        # The departure time (ci) is the starting time + processing time (ui + pi)
-        vessel.setDepartureTime = vessel.startingTime + vessel.processing
-        
-        # The flow time (fi) is the departure time - arrival time (ci - ai)
-        vessel.setFlowTime = vessel.departureTime - vessel.arrival
+            # The departure time (ci) is the starting time + processing time (ui + pi)
+            departureTime = starting_time + vessels[i].processing
+            
+            # The flow time (fi) is the departure time - arrival time (ci - ai)
+            flowTime = departureTime - vessels[i].arrival
 
-        # Add the weighted flow time (wi * fi) to the total cost
-        total_cost += vessel.weight * vessel.flowTime
+            # Add the weighted flow time (wi * fi) to the total cost
+            total_cost += vessel.weight * flowTime
 
     return total_cost
 
 
-def verify_vessel_arrival(vessels, berth):
+def verify_vessel_arrival(vessels, berth, sol):
     """
     Check if there are conflicts between the time the vessel arrives at the berth and the time it starts being processed
     This is done first as way to quickly invalidate a solution (schedule) that would never be valid
@@ -373,15 +309,16 @@ def verify_vessel_arrival(vessels, berth):
     Returns:
         Returns True if there are no conflicts (valid solution up until this point), False otherwise (invalid solution)
     """
-    for vessel in vessels:
-        if (vessel.startingTime < vessel.arrival) or verify_vessel_bad_placement(vessel,berth):
-            answer = False
-            return answer
+    for i, (starting_time, starting_berth) in enumerate(sol):
+        if (starting_time, starting_berth) != (-1,-1):
+            if (starting_time < vessels[i].arrival) or verify_vessel_bad_placement(vessels[i],berth, (starting_time, starting_berth)):
+                answer = False
+                return answer
     answer = True
     return answer
 
 
-def verify_vessel_processing(vessels):
+def verify_vessel_processing(vessels, sol):
     """
     Check if schedule given has conflicts during vessel processing i.e. having vessels occupying the same space at the same time on the berth
     This is done by comparing the starting and exit time of each vessel to all the remaining vessels to identify if their time intervals intersect (does not repeat vessel pairs)
@@ -393,21 +330,28 @@ def verify_vessel_processing(vessels):
     Returns:
         Return True if vessels don't intersect (valid solution up until this point), False if they do (invalid solution)
     """
-    for i in range(len(vessels)):
-        for j in range(i+1,len(vessels)):
-            #Time check
-            if (vessels[i].startingTime >= vessels[j].departureTime) or (vessels[i].departureTime <= vessels[j].startingTime):
-                answer = True
-            #Space check
-            elif ((vessels[i].startingBerth+vessels[i].size-1)<vessels[j].startingBerth) or (vessels[i].startingBerth > (vessels[j].startingBerth+vessels[j].size -1)): 
-                answer = True
-            else:
-                answer = False
-                return answer
+    answer = True
+    for i, (starting_time, starting_berth) in enumerate(sol):
+        if (starting_time, starting_time) != (-1,-1):
+            departure_time_i = starting_time + vessels[i].processing
+            for j in range(i+1,len(vessels)):
+                starting_berth_j = sol[j][1]
+                starting_time_j = sol[j][0]
+                if (starting_time_j, starting_time_j) != (-1,-1):
+                    departure_time_j = starting_time_j + vessels[j].processing
+                    #Time check
+                    if (starting_time >= departure_time_j) or (departure_time_i <= starting_time_j):
+                        answer = True
+                    #Space check
+                    elif ((starting_berth + vessels[i].size - 1) < starting_berth_j) or (starting_berth > (starting_berth_j + vessels[j].size - 1)): 
+                        answer = True
+                    else:
+                        answer = False
+                        return answer
     return answer
 
 
-def verify_vessel_bad_placement(vessel, berth):
+def verify_vessel_bad_placement(vessel, berth, sol_tuple):
     """
     Check if vessel fits on the berth
 
@@ -418,7 +362,7 @@ def verify_vessel_bad_placement(vessel, berth):
     Returns:
         Return True if vessels doesn't fit and False if it does
     """
-    if vessel.startingBerth+vessel.size > berth.size:
+    if sol_tuple[1] + vessel.size > berth.size:
         return True
     else:
         return False
