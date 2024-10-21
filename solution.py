@@ -188,18 +188,50 @@ class BAProblem(Problem):
         """
         actions = []
         estimated_flow_time = 0
+        next_available_time = [0] * self.berth.size  # Track next available berth slot time
         
         # Check if there are vessels in waiting list that can be placed
         for i in node.state.waiting_list:
-            starting_time,starting_berth = calculate_possible_placements(node.state, self.berth, self.vessels,i, self)           
-            actions.append(("place",i,starting_time,starting_berth))
-            #Calculate heuristic
-            # Calculate the waiting time for the vessel based on its arrival and placement
-            estimated_mooring_time = starting_time - self.vessels[i].arrival + self.vessels[i].processing
-            estimated_flow_time += estimated_mooring_time * self.vessels[i].weight
-        node.state.actions = actions
+            starting_time, starting_berth = calculate_possible_placements(node.state, self.berth, self.vessels, i, self)
             
+            # Calculate idle time (penalty for leaving berth idle)
+            idle_time_penalty = max(0, next_available_time[starting_berth] - starting_time)
+            
+            actions.append(("place", i, starting_time, starting_berth))
+            
+            # Calculate mooring time, including processing time
+            estimated_mooring_time = starting_time - self.vessels[i].arrival + self.vessels[i].processing
+            
+            # Add weighted flow time + idle time penalty
+            estimated_flow_time += (estimated_mooring_time * self.vessels[i].weight) + 0.075*idle_time_penalty
+            
+            # Update next available time for the berth slot
+            next_available_time[starting_berth] = starting_time + self.vessels[i].processing
+        
+        node.state.actions = actions
+    
         return estimated_flow_time
+    
+    def special_check(self, sol, i, starting_time, starting_berth):
+        """ Check if solution sol satisfies problem constraints. """
+        answer = True
+        departure_time_i = starting_time + self.vessels[i].processing
+        for j in range(len(self.vessels)):
+            starting_berth_j = sol[j][1]
+            starting_time_j = sol[j][0]
+            if (starting_time_j, starting_time_j) != (-1,-1) and (j != i):
+                departure_time_j = starting_time_j + self.vessels[j].processing
+                #Time check
+                if (starting_time >= departure_time_j) or (departure_time_i <= starting_time_j):
+                    answer = True
+                #Space check
+                elif ((starting_berth + self.vessels[i].size - 1) < starting_berth_j) or (starting_berth > (starting_berth_j + self.vessels[j].size - 1)): 
+                    answer = True
+                else:
+                    answer = False
+                    return answer
+        return answer
+    
       
 def calculate_possible_placements(state, berth, vessels, i, baproblem):
     """
@@ -216,15 +248,64 @@ def calculate_possible_placements(state, berth, vessels, i, baproblem):
         Returns the solution of the best possible placement of the vessel
         """
         
-    test_state = copy.deepcopy(state)
     starting_time = vessels[i].arrival
     while (True):
-        for j in range(berth.size - vessels[i].size + 1):
-            test_state.place_vessel(i, starting_time, j)
-            if baproblem.check(test_state.solution):    # Check if the placement is valid
-                best_placement = test_state.solution[i]
-                return best_placement
-        starting_time += 1
+        if have_space(state.solution, i, starting_time, berth, vessels):
+            for j in range(berth.size - vessels[i].size + 1):
+                if baproblem.special_check(state.solution, i, starting_time, j):    # Check if the placement is valid
+                    best_placement = (starting_time, j)
+                    return best_placement
+        starting_time += advance_time(state.solution,i, starting_time, vessels)
+
+def advance_time(solution, vessel_id, time, vessels):
+    """
+    Calculate the time to advance to the next possible placement of a vessel
+    
+    Args:
+        sol: Solution
+        i: Vessel id
+        
+    Returns:
+        Returns the time to advance to the next possible placement
+    """
+    time_jump = 10000   # Initialize time_jump with an arbitrary big number
+    for i, (starting_time, starting_berth) in enumerate(solution):
+        if (starting_time, starting_berth) != (-1,-1) and i != vessel_id and starting_time + vessels[i].processing > time:    # The vessels[i] is still in the berth when we are trying to place the vessels[vessel_id]:
+                time_jump = min(time_jump, starting_time + vessels[i].processing - time)
+    return time_jump
+
+def have_space(solution, vessel_id, time, berth, vessels):
+    """
+    Check if there is space in the berth for a vessel at a given time.
+    
+    Args:
+        solution: The current solution containing placed vessels.
+        vessel: The vessel to be placed (with attributes 'size' and 'processing').
+        time: The time at which we want to place the vessel.
+        berth: The berth object that defines the size of the berth and its schedule.
+        
+    Returns:
+        Boolean: True if there is space in the berth at the given time, False otherwise.
+    """
+    vessel = vessels[vessel_id]
+    berth_ocupance = [0]*berth.size
+    #Loop for each vessel in solution
+    for i, (starting_time, starting_berth) in enumerate(solution):
+        if (starting_time, starting_berth) != (-1,-1) and i != vessel_id and starting_time + vessels[i].processing > time:  # The vessels[i] is still in the berth when we are trying to place the vessels[vessel_id]
+            for j in range(starting_berth, starting_berth + vessels[i].size):
+                berth_ocupance[j] = 1
+
+    # calculate the biggest contiguous space available
+    space = 0
+    for j in range(berth.size):
+        if berth_ocupance[j] == 0:
+            space += 1
+        else:
+            space = 0   # Reset space
+    
+    if space >= vessel.size:
+        return True
+    return False
 
 def parseProblem(fh):
     """
