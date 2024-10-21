@@ -57,6 +57,7 @@ class State:
         self.waiting_list = waiting_list# List of vessels that have not been placed on the berth (for easier adaptation of the previous state representation)
         self.solution =  [(-1,-1)] * len(waiting_list) # Assumed to be a solution in the format of schedule [(entering time, initial berth),...]
         self.flow_time = 0 # Current weighted flow time at the current state
+        self.actions = [] # Heuristic value of the state
     
     def place_vessel(self, vessel_id, starting_time, starting_berth):
         """
@@ -101,16 +102,12 @@ class BAProblem(Problem):
         self.berth = None                     # Berth information of problem
         self.last_vessel_to_arrive = None                    
         self.schedule = []                    # Solution of problem in schedule form
-        self.alfa = 1.0                       # Alpha value for weighted flow time
-        self.beta = 1.0                       # Beta value for processing time
-        self.gama = 1.0                       # Gama value for berth size
         self.nodes_created = 0                # Number of nodes created during search
             
     def load(self,fh):
         self.berth , self.vessels, self.last_vessel_to_arrive = parseProblem(fh)
         self.initial = State([i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
         self.schedule = [0]*len(self.vessels) 
-        self.alpha, self.beta, self.gama = calculate_alpha_beta(self.vessels)
         return
 
     def cost(self, sol):
@@ -127,31 +124,7 @@ class BAProblem(Problem):
     
     def actions(self, state):
         """Return the actions that can be executed in the given state."""
-        
-        actions = []
-        
-        # Check if there are vessels in waiting list that can be placed
-        for i in state.waiting_list:
-            starting_time,starting_berth = calculate_possible_placements(state, self.berth, self.vessels,i, self)           
-            actions.append(("place",i,starting_time,starting_berth))
-        
-        if DEBUG_PRINT == True:
-            #berth_array=["*"]*self.berth.size
-            # for i in range(len(state.solution)):
-            #         sb = state.solution[i][2]
-            #         vi = state.solution[i][0]
-            #         vs = self.vessels[state.solution[i][0]].size
-            #         for j in range(sb,sb+vs):
-            #             berth_array[j]=vi
-            print("State----------------------------")
-            print(f"Solution: {state.solution}")
-            print(f"Fw:    {state.flow_time}")
-            #print(f"Berth: {berth_array}")
-            print(f"WL:    {state.waiting_list}")
-            print(f"Actions: {actions}")
-            print("")
-
-        return actions
+        return state.actions
 
     def result(self, state, action):
         """Return the state that results from executing the given
@@ -189,7 +162,7 @@ class BAProblem(Problem):
         """Return solution in schedule form."""
         
         # Search algorithm used: Uniform Cost Search
-        solution_node = astar_search(self,self.h)
+        solution_node = astar_search(self, self.h)
         solution_path = solution_node.path()
         
         # Represent solution in schedule form
@@ -206,35 +179,30 @@ class BAProblem(Problem):
         print(f"Nodes created: {self.nodes_created}")
         return self.schedule
     
-    def h(self,node):
-        wl_fw = 0
-        alpha = self.alpha
-        beta = self.beta
-        gama = self.gama
-        for i in node.state.waiting_list:
-            wl_fw += ((self.vessels[i].size/self.berth.size + 1)**gama) * (self.vessels[i].processing**beta)*(self.vessels[i].weight**alpha)
+    def h(self, node):
+        """
+        Heuristic function to estimate the cost of reaching the goal state from the current node.
         
-        return wl_fw
-
-def calculate_alpha_beta(vessels):
-    weights = []
-    processing_times = []
-    # Extract weights and processing times from the vessels
-    for vessel in vessels:
-        weights.append(vessel.weight)
-        processing_times.append(vessel.processing)
-    
-    # Calculate alpha and beta dynamically
-    mean_weight = np.mean(weights)
-    std_weight = np.std(weights)
-    alpha = 1 + (np.log(1 + (std_weight / mean_weight)))**0.95  # CoV for weights
-    
-    beta = 1 + ((max(processing_times) - min(processing_times)) / max(processing_times))**30
-    gama = 1.0
-    print(f"Alpha: {alpha}")
-    print(f"Beta: {beta}")
-    print(f"Gama: {gama}")
-    return alpha, beta, gama
+        Args:
+            node: The current node in the search tree.
+            
+        Returns:
+            Estimated cost to reach the goal state.
+        """
+        actions = []
+        estimated_flow_time = 0
+        
+        # Check if there are vessels in waiting list that can be placed
+        for i in node.state.waiting_list:
+            starting_time,starting_berth = calculate_possible_placements(node.state, self.berth, self.vessels,i, self)           
+            actions.append(("place",i,starting_time,starting_berth))
+            #Calculate heuristic
+            # Calculate the waiting time for the vessel based on its arrival and placement
+            estimated_mooring_time = starting_time - self.vessels[i].arrival + self.vessels[i].processing
+            estimated_flow_time += estimated_mooring_time * self.vessels[i].weight
+        node.state.actions = actions
+            
+        return estimated_flow_time
       
 def calculate_possible_placements(state, berth, vessels, i, baproblem):
     """
