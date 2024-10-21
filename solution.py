@@ -116,10 +116,7 @@ class BAProblem(Problem):
 
     def check(self, sol) :
         """ Check if solution sol satisfies problem constraints. """
-        answer = verify_vessel_arrival(self.vessels, self.berth, sol)
-        if answer is False:
-            return answer
-        answer = verify_vessel_processing(self.vessels, sol)
+        answer = verify_vessel_processing(self.vessels, self.berth, sol)
         return answer
     
     def actions(self, state):
@@ -323,7 +320,7 @@ def verify_vessel_arrival(vessels, berth, sol):
     return answer
 
 
-def verify_vessel_processing(vessels, sol):
+def verify_vessel_processing(vessels,berth,sol):
     """
     Check if schedule given has conflicts during vessel processing i.e. having vessels occupying the same space at the same time on the berth
     This is done by comparing the starting and exit time of each vessel to all the remaining vessels to identify if their time intervals intersect (does not repeat vessel pairs)
@@ -338,6 +335,9 @@ def verify_vessel_processing(vessels, sol):
     answer = True
     for i, (starting_time, starting_berth) in enumerate(sol):
         if (starting_time, starting_time) != (-1,-1):
+            if (starting_time < vessels[i].arrival) or verify_vessel_bad_placement(vessels[i],berth, (starting_time, starting_berth)):
+                answer = False
+                return answer
             departure_time_i = starting_time + vessels[i].processing
             for j in range(i+1,len(vessels)):
                 starting_berth_j = sol[j][1]
