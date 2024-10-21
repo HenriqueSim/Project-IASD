@@ -101,11 +101,16 @@ class BAProblem(Problem):
         self.berth = None                     # Berth information of problem
         self.last_vessel_to_arrive = None                    
         self.schedule = []                    # Solution of problem in schedule form
+        self.alfa = 1.0                       # Alpha value for weighted flow time
+        self.beta = 1.0                       # Beta value for processing time
+        self.gama = 1.0                       # Gama value for berth size
+        self.nodes_created = 0                # Number of nodes created during search
             
     def load(self,fh):
         self.berth , self.vessels, self.last_vessel_to_arrive = parseProblem(fh)
         self.initial = State([i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
         self.schedule = [0]*len(self.vessels) 
+        self.alpha, self.beta, self.gama = calculate_alpha_beta(self.vessels)
         return
 
     def cost(self, sol):
@@ -159,6 +164,7 @@ class BAProblem(Problem):
         _, vessel_id, starting_time, starting_berth = action
         new_state.place_vessel(vessel_id,starting_time, starting_berth)
         new_state.remove_from_waiting_list(vessel_id)
+        self.nodes_created += 1
             
         return new_state
     
@@ -183,7 +189,7 @@ class BAProblem(Problem):
         """Return solution in schedule form."""
         
         # Search algorithm used: Uniform Cost Search
-        solution_node = uniform_cost_search(self)
+        solution_node = astar_search(self,self.h)
         solution_path = solution_node.path()
         
         # Represent solution in schedule form
@@ -191,13 +197,44 @@ class BAProblem(Problem):
             if node.action:
                 # Save the starting time and berth section of each vessel in the schedule position corresponding to the vessel index
                 self.schedule[node.action[1]] = ((node.action[2], node.action[3]))
-                print(f"Action: {node.action}")
-                print(f"Resulting State: {node.state.solution, node.state.waiting_list}")
-                print(f"Solution found with a path cost of {solution_node.path_cost}")
+                #print(f"Action: {node.action}")
+                #print(f"Resulting State: {node.state.solution, node.state.waiting_list}")
+        print(f"Solution found with a path cost of {solution_node.path_cost}")
         print("Solution = ", self.schedule)
         if self.check(self.schedule):
             print("The solution valid")
+        print(f"Nodes created: {self.nodes_created}")
         return self.schedule
+    
+    def h(self,node):
+        wl_fw = 0
+        alpha = self.alpha
+        beta = self.beta
+        gama = self.gama
+        for i in node.state.waiting_list:
+            wl_fw += ((self.vessels[i].size/self.berth.size + 1)**gama) * (self.vessels[i].processing**beta)*(self.vessels[i].weight**alpha)
+        
+        return wl_fw
+
+def calculate_alpha_beta(vessels):
+    weights = []
+    processing_times = []
+    # Extract weights and processing times from the vessels
+    for vessel in vessels:
+        weights.append(vessel.weight)
+        processing_times.append(vessel.processing)
+    
+    # Calculate alpha and beta dynamically
+    mean_weight = np.mean(weights)
+    std_weight = np.std(weights)
+    alpha = 1 + (np.log(1 + (std_weight / mean_weight)))**0.95  # CoV for weights
+    
+    beta = 1 + ((max(processing_times) - min(processing_times)) / max(processing_times))**30
+    gama = 1.0
+    print(f"Alpha: {alpha}")
+    print(f"Beta: {beta}")
+    print(f"Gama: {gama}")
+    return alpha, beta, gama
       
 def calculate_possible_placements(state, berth, vessels, i, baproblem):
     """
