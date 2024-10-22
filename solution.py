@@ -250,11 +250,10 @@ def calculate_possible_placements(state, berth, vessels, i, baproblem):
         
     starting_time = vessels[i].arrival
     while (True):
-        if have_space(state.solution, i, starting_time, berth, vessels):
-            for j in range(berth.size - vessels[i].size + 1):
-                if baproblem.special_check(state.solution, i, starting_time, j):    # Check if the placement is valid
-                    best_placement = (starting_time, j)
-                    return best_placement
+        j = have_space(state.solution, i, starting_time, berth, vessels)
+        if j != -1 and baproblem.special_check(state.solution, i, starting_time, j):    # Check if the placement is valid
+                best_placement = (starting_time, j)
+                return best_placement
         starting_time += advance_time(state.solution,i, starting_time, vessels)
 
 def advance_time(solution, vessel_id, time, vessels):
@@ -291,21 +290,27 @@ def have_space(solution, vessel_id, time, berth, vessels):
     berth_ocupance = [0]*berth.size
     #Loop for each vessel in solution
     for i, (starting_time, starting_berth) in enumerate(solution):
-        if (starting_time, starting_berth) != (-1,-1) and i != vessel_id and starting_time + vessels[i].processing > time:  # The vessels[i] is still in the berth when we are trying to place the vessels[vessel_id]
+        if (starting_time, starting_berth) != (-1,-1) and i != vessel_id and (starting_time <= time < starting_time + vessels[i].processing or time <= starting_time < time + vessel.processing):  # The vessels[i] is still in the berth when we are trying to place the vessels[vessel_id]
             for j in range(starting_berth, starting_berth + vessels[i].size):
                 berth_ocupance[j] = 1
 
     # calculate the biggest contiguous space available
     space = 0
+    max_space_available = 0
     for j in range(berth.size):
         if berth_ocupance[j] == 0:
             space += 1
+            if space > max_space_available:
+                max_space_available = space
+                if space == 1:  # Initial berth slot availabe
+                    initial_slot = j
         else:
             space = 0   # Reset space
     
-    if space >= vessel.size:
-        return True
-    return False
+
+    if max_space_available >= vessel.size:
+        return initial_slot
+    return -1
 
 def parseProblem(fh):
     """
