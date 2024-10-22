@@ -100,12 +100,10 @@ class BAProblem(Problem):
         self.initial = None                   # Initial state
         self.vessels = []                     # Vessel list of problem       
         self.berth = None                     # Berth information of problem
-        self.last_vessel_to_arrive = None                    
         self.schedule = []                    # Solution of problem in schedule form
-        self.nodes_created = 0                # Number of nodes created during search
             
     def load(self,fh):
-        self.berth , self.vessels, self.last_vessel_to_arrive = parseProblem(fh)
+        self.berth , self.vessels = parseProblem(fh)
         self.initial = State([i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
         self.schedule = [0]*len(self.vessels) 
         return
@@ -134,7 +132,6 @@ class BAProblem(Problem):
         _, vessel_id, starting_time, starting_berth = action
         new_state.place_vessel(vessel_id,starting_time, starting_berth)
         new_state.remove_from_waiting_list(vessel_id)
-        self.nodes_created += 1
             
         return new_state
     
@@ -169,11 +166,11 @@ class BAProblem(Problem):
                 self.schedule[node.action[1]] = ((node.action[2], node.action[3]))
                 #print(f"Action: {node.action}")
                 #print(f"Resulting State: {node.state.solution, node.state.waiting_list}")
-        print(f"Solution found with a path cost of {solution_node.path_cost}")
-        print("Solution = ", self.schedule)
-        if self.check(self.schedule):
-            print("The solution valid")
-        print(f"Nodes created: {self.nodes_created}")
+        # print(f"Solution found with a path cost of {solution_node.path_cost}")
+        # print("Solution = ", self.schedule)
+        # if self.check(self.schedule):
+        #     print("The solution valid")
+        # print(f"Nodes created: {self.nodes_created}")
         return self.schedule
     
     def h(self, node):
@@ -297,13 +294,16 @@ def have_space(solution, vessel_id, time, berth, vessels):
 
     # calculate the biggest contiguous space available
     space = 0
+    max_space_available = 0
     for j in range(berth.size):
         if berth_ocupance[j] == 0:
             space += 1
+            if space > max_space_available:
+                max_space_available = space
         else:
             space = 0   # Reset space
     
-    if space >= vessel.size:
+    if max_space_available >= vessel.size:
         return True
     return False
 
@@ -328,10 +328,6 @@ def parseProblem(fh):
     berth_size, num_vessels = map(int, lines[0].split())
     berth = Berth(berth_size)
     
-    #Time instant of last vessel arrival
-    last_arrival = 0
-    last_vessel_to_arrive = 0
-    
     vessels = []
     # Vessels information
     for i in range(1, num_vessels + 1):
@@ -343,11 +339,7 @@ def parseProblem(fh):
             int(vessel_data[3]))    # Weight
         vessels.append(vessel)
         
-        if last_arrival < vessel.arrival:
-            last_arrival = vessel.arrival
-            last_vessel_to_arrive = i - 1
-        
-    return berth, vessels, last_vessel_to_arrive
+    return berth, vessels
 
 
 def calculate_cost(vessels, sol):
