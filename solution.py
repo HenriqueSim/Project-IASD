@@ -101,7 +101,6 @@ class BAProblem(Problem):
         self.vessels = []                     # Vessel list of problem       
         self.berth = None                     # Berth information of problem
         self.schedule = []                    # Solution of problem in schedule form
-        # self.nodes_created = 0                # Number of nodes created during search
             
     def load(self,fh):
         self.berth , self.vessels = parseProblem(fh)
@@ -133,7 +132,6 @@ class BAProblem(Problem):
         _, vessel_id, starting_time, starting_berth = action
         new_state.place_vessel(vessel_id,starting_time, starting_berth)
         new_state.remove_from_waiting_list(vessel_id)
-        # self.nodes_created += 1
             
         return new_state
     
@@ -168,11 +166,11 @@ class BAProblem(Problem):
                 self.schedule[node.action[1]] = ((node.action[2], node.action[3]))
                 #print(f"Action: {node.action}")
                 #print(f"Resulting State: {node.state.solution, node.state.waiting_list}")
-        print(f"Solution found with a path cost of {solution_node.path_cost}")
-        print("Solution = ", self.schedule)
-        if self.check(self.schedule):
-            print("The solution valid")
-        # #print(f"Nodes created: {self.nodes_created}")
+        # print(f"Solution found with a path cost of {solution_node.path_cost}")
+        # print("Solution = ", self.schedule)
+        # if self.check(self.schedule):
+        #     print("The solution valid")
+        # print(f"Nodes created: {self.nodes_created}")
         return self.schedule
     
     def h(self, node):
@@ -195,6 +193,15 @@ class BAProblem(Problem):
             
             # Calculate idle time (penalty for leaving berth idle)
             idle_time_penalty = max(0, next_available_time[starting_berth] - starting_time)
+            vessel_size_factor = self.vessels[i].size / self.berth.size
+            adjusted_penalty = 0.25 * vessel_size_factor * idle_time_penalty
+
+            future_block_penalty = 0
+            for j in node.state.waiting_list:
+                # Check if placing the current vessel will make it hard to place future vessels
+                if i != j and self.vessels[i].size > self.berth.size - self.vessels[i].size:
+                    future_block_penalty += self.vessels[j].weight
+
             
             actions.append(("place", i, starting_time, starting_berth))
             
@@ -202,7 +209,7 @@ class BAProblem(Problem):
             estimated_mooring_time = starting_time - self.vessels[i].arrival + self.vessels[i].processing
             
             # Add weighted flow time + idle time penalty
-            estimated_flow_time += (estimated_mooring_time * self.vessels[i].weight) + 0.075*idle_time_penalty
+            estimated_flow_time += (estimated_mooring_time * self.vessels[i].weight) + 0.25*future_block_penalty + adjusted_penalty
             
             # Update next available time for the berth slot
             next_available_time[starting_berth] = starting_time + self.vessels[i].processing
@@ -290,7 +297,7 @@ def have_space(solution, vessel_id, time, berth, vessels):
     berth_ocupance = [0]*berth.size
     #Loop for each vessel in solution
     for i, (starting_time, starting_berth) in enumerate(solution):
-        if (starting_time, starting_berth) != (-1,-1) and i != vessel_id and (starting_time <= time < starting_time + vessels[i].processing or time <= starting_time < time + vessel.processing):  # The vessels[i] is still in the berth when we are trying to place the vessels[vessel_id]
+        if (starting_time, starting_berth) != (-1,-1) and i != vessel_id and starting_time + vessels[i].processing > time:  # The vessels[i] is still in the berth when we are trying to place the vessels[vessel_id]
             for j in range(starting_berth, starting_berth + vessels[i].size):
                 berth_ocupance[j] = 1
 
@@ -302,12 +309,11 @@ def have_space(solution, vessel_id, time, berth, vessels):
             space += 1
             if space > max_space_available:
                 max_space_available = space
-                if space == 1:  # Initial berth slot availabe
-                    initial_slot = j
-                if max_space_available >= vessel.size:
-                    return True
         else:
             space = 0   # Reset space
+    
+    if max_space_available >= vessel.size:
+        return True
     return False
 
 def parseProblem(fh):
@@ -330,10 +336,6 @@ def parseProblem(fh):
     # First line
     berth_size, num_vessels = map(int, lines[0].split())
     berth = Berth(berth_size)
-    
-    #Time instant of last vessel arrival
-    last_arrival = 0
-    last_vessel_to_arrive = 0
     
     vessels = []
     # Vessels information
