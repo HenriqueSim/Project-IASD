@@ -100,12 +100,11 @@ class BAProblem(Problem):
         self.initial = None                   # Initial state
         self.vessels = []                     # Vessel list of problem       
         self.berth = None                     # Berth information of problem
-        self.last_vessel_to_arrive = None                    
         self.schedule = []                    # Solution of problem in schedule form
-        self.nodes_created = 0                # Number of nodes created during search
+        # self.nodes_created = 0                # Number of nodes created during search
             
     def load(self,fh):
-        self.berth , self.vessels, self.last_vessel_to_arrive = parseProblem(fh)
+        self.berth , self.vessels = parseProblem(fh)
         self.initial = State([i for i in range(len(self.vessels))])    # Initialize the state with all vessels in the waiting list
         self.schedule = [0]*len(self.vessels) 
         return
@@ -134,7 +133,7 @@ class BAProblem(Problem):
         _, vessel_id, starting_time, starting_berth = action
         new_state.place_vessel(vessel_id,starting_time, starting_berth)
         new_state.remove_from_waiting_list(vessel_id)
-        self.nodes_created += 1
+        # self.nodes_created += 1
             
         return new_state
     
@@ -173,7 +172,7 @@ class BAProblem(Problem):
         print("Solution = ", self.schedule)
         if self.check(self.schedule):
             print("The solution valid")
-        print(f"Nodes created: {self.nodes_created}")
+        # #print(f"Nodes created: {self.nodes_created}")
         return self.schedule
     
     def h(self, node):
@@ -250,10 +249,11 @@ def calculate_possible_placements(state, berth, vessels, i, baproblem):
         
     starting_time = vessels[i].arrival
     while (True):
-        j = have_space(state.solution, i, starting_time, berth, vessels)
-        if j != -1 and baproblem.special_check(state.solution, i, starting_time, j):    # Check if the placement is valid
-                best_placement = (starting_time, j)
-                return best_placement
+        if have_space(state.solution, i, starting_time, berth, vessels):
+            for j in range(berth.size - vessels[i].size + 1):
+                if baproblem.special_check(state.solution, i, starting_time, j):    # Check if the placement is valid
+                    best_placement = (starting_time, j)
+                    return best_placement
         starting_time += advance_time(state.solution,i, starting_time, vessels)
 
 def advance_time(solution, vessel_id, time, vessels):
@@ -304,13 +304,11 @@ def have_space(solution, vessel_id, time, berth, vessels):
                 max_space_available = space
                 if space == 1:  # Initial berth slot availabe
                     initial_slot = j
+                if max_space_available >= vessel.size:
+                    return True
         else:
             space = 0   # Reset space
-    
-
-    if max_space_available >= vessel.size:
-        return initial_slot
-    return -1
+    return False
 
 def parseProblem(fh):
     """
@@ -348,11 +346,7 @@ def parseProblem(fh):
             int(vessel_data[3]))    # Weight
         vessels.append(vessel)
         
-        if last_arrival < vessel.arrival:
-            last_arrival = vessel.arrival
-            last_vessel_to_arrive = i - 1
-        
-    return berth, vessels, last_vessel_to_arrive
+    return berth, vessels
 
 
 def calculate_cost(vessels, sol):
